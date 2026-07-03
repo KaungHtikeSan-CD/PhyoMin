@@ -25,6 +25,12 @@ const button = document.getElementById("missionBtn");
 let line = 0;
 let char = 0;
 
+function keepStoryInView() {
+  requestAnimationFrame(() => {
+    story.scrollIntoView({ behavior: "smooth", block: "end" });
+  });
+}
+
 function type() {
   if (line >= messages.length) {
     story.classList.remove("typing");
@@ -43,12 +49,16 @@ function type() {
 
     char++;
 
+    keepStoryInView();
+
     setTimeout(type, 40);
   } else {
     story.innerHTML += "\n\n";
 
     line++;
     char = 0;
+
+    keepStoryInView();
 
     setTimeout(type, 550);
   }

@@ -30,6 +30,12 @@ const continueBtn = document.getElementById("continueBtn");
 let line = 0;
 let character = 0;
 
+function keepTypewriterInView() {
+  requestAnimationFrame(() => {
+    typewriter.scrollIntoView({ behavior: "smooth", block: "end" });
+  });
+}
+
 function type() {
   if (line >= messages.length) {
     typewriter.classList.remove("typing");
@@ -47,12 +53,16 @@ function type() {
 
     character++;
 
+    keepTypewriterInView();
+
     setTimeout(type, 40);
   } else {
     typewriter.innerHTML += "\n\n";
 
     line++;
     character = 0;
+
+    keepTypewriterInView();
 
     setTimeout(type, 500);
   }
@@ -109,11 +119,15 @@ const PIPE_GAP = 150;
 const PIPE_SPEED = 2.3;
 const PIPE_INTERVAL = 105;
 
-let bird, pipes, frame, score, started, gameOver, rafId;
+let bird, pipes, destination, frame, score, started, gameOver, rafId;
+
+const faceImage = new Image();
+faceImage.src = "assets/face.jpg";
 
 function resetGame() {
   bird = { x: 70, y: H / 2, vy: 0, r: 14 };
   pipes = [];
+  destination = null;
   frame = 0;
   score = 0;
   started = false;
@@ -134,6 +148,17 @@ function spawnPipe() {
   pipes.push({ x: W, gapY, passed: false });
 }
 
+function spawnDestination() {
+  destination = {
+    x: W + 36,
+    y: H / 2,
+    poleTop: H / 2 - 72,
+    poleBottom: H / 2 + 74,
+    w: 78,
+    h: 54,
+  };
+}
+
 function flap() {
   if (gameOver) return;
 
@@ -152,7 +177,7 @@ function update() {
   bird.vy += GRAVITY;
   bird.y += bird.vy;
 
-  if (frame % PIPE_INTERVAL === 0) {
+  if (!destination && score < WIN_SCORE && frame % PIPE_INTERVAL === 0) {
     spawnPipe();
   }
 
@@ -164,10 +189,26 @@ function update() {
       score++;
       scoreLabel.textContent = score;
 
-      if (score >= WIN_SCORE) {
-        winGame();
-        return;
+      if (!destination && score >= WIN_SCORE) {
+        spawnDestination();
       }
+    }
+  }
+
+  if (destination) {
+    destination.x -= PIPE_SPEED;
+
+    const heartTouchX = bird.x + bird.r > destination.x;
+    const heartInY = bird.y + bird.r > destination.poleTop && bird.y - bird.r < destination.poleBottom;
+
+    if (heartTouchX && heartInY) {
+      winGame();
+      return;
+    }
+
+    if (destination.x + destination.w < bird.x - bird.r) {
+      endGame();
+      return;
     }
   }
 
@@ -216,6 +257,88 @@ function drawPipe(pipe) {
   ctx.fillText("🌸", pipe.x + PIPE_WIDTH / 2, pipe.gapY + PIPE_GAP + 22);
 }
 
+function drawHeart() {
+  ctx.save();
+  ctx.translate(bird.x, bird.y);
+  const angle = Math.max(-0.4, Math.min(0.9, bird.vy / 10));
+  ctx.rotate(angle);
+  ctx.scale(0.82, 0.82);
+
+  ctx.shadowColor = "rgba(255, 89, 150, .7)";
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = "#ff4f8b";
+  ctx.strokeStyle = "#ffd1df";
+  ctx.lineWidth = 2.2;
+
+  ctx.beginPath();
+  ctx.moveTo(0, 14);
+  ctx.bezierCurveTo(-30, -6, -18, -28, 0, -14);
+  ctx.bezierCurveTo(18, -28, 30, -6, 0, 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawDestination() {
+  if (!destination) return;
+
+  const flagX = destination.x;
+  const flagY = destination.poleTop;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(255, 214, 102, .45)";
+  ctx.shadowBlur = 16;
+
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(flagX, destination.poleTop);
+  ctx.lineTo(flagX, destination.poleBottom);
+  ctx.stroke();
+
+  const flagGradient = ctx.createLinearGradient(flagX, flagY, flagX + destination.w, flagY + destination.h);
+  flagGradient.addColorStop(0, "#ff5fa2");
+  flagGradient.addColorStop(1, "#fbbf24");
+
+  ctx.fillStyle = flagGradient;
+  ctx.beginPath();
+  ctx.moveTo(flagX + 2, flagY);
+  ctx.quadraticCurveTo(flagX + 42, flagY - 12, flagX + destination.w, flagY + 8);
+  ctx.lineTo(flagX + destination.w - 10, flagY + destination.h);
+  ctx.quadraticCurveTo(flagX + 36, flagY + 42, flagX + 2, flagY + destination.h - 6);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  ctx.beginPath();
+  ctx.arc(flagX + 38, flagY + 26, 17, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(flagX + 38, flagY + 26, 14, 0, Math.PI * 2);
+  ctx.clip();
+
+  if (faceImage.complete && faceImage.naturalWidth > 0) {
+    ctx.drawImage(faceImage, flagX + 24, flagY + 12, 28, 28);
+  } else {
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(flagX + 24, flagY + 12, 28, 28);
+    ctx.fillStyle = "#f9a8d4";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ME", flagX + 38, flagY + 26);
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
+
 function draw() {
   ctx.clearRect(0, 0, W, H);
 
@@ -229,15 +352,8 @@ function draw() {
     drawPipe(pipe);
   }
 
-  ctx.save();
-  ctx.translate(bird.x, bird.y);
-  const angle = Math.max(-0.4, Math.min(0.9, bird.vy / 10));
-  ctx.rotate(angle);
-  ctx.font = "26px serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("❤️", 0, 0);
-  ctx.restore();
+  drawDestination();
+  drawHeart();
 }
 
 function loop() {
